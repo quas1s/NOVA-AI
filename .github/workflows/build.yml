@@ -21,8 +21,18 @@ jobs:
       - name: Build NOVA AI
         run: msbuild NOVA_AI_Desktop/NOVA_AI_Desktop.csproj /restore /m /p:Configuration=Release
 
+      - name: Bundle Russian offline model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri 'https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip' -OutFile model.zip
+          Expand-Archive model.zip -DestinationPath model-temp
+          Move-Item model-temp/vosk-model-small-ru-0.22 NOVA_AI_Desktop/bin/Release/net48/model
+          if (!(Test-Path NOVA_AI_Desktop/bin/Release/net48/NOVA_AI.exe)) { throw 'EXE missing' }
+
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
-          name: NOVA_AI_Windows_EXE
-          path: NOVA_AI_Desktop/bin/Release/
+          name: NOVA_AI_2_Offline
+          path: NOVA_AI_Desktop/bin/Release/net48/
+          if-no-files-found: error
