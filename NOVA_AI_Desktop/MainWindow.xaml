@@ -1,7 +1,7 @@
 <Window x:Class="NOVA_AI_Desktop.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="NOVA AI" Height="650" Width="850" MinHeight="540" MinWidth="680"
+ Title="NOVA AI 2.0" Height="650" Width="850" MinHeight="540" MinWidth="680"
  WindowStartupLocation="CenterScreen" Background="#08111F" Foreground="#E5F2FF">
  <Grid Margin="28">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

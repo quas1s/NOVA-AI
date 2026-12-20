@@ -1,102 +1,93 @@
 using System;
 using System.Diagnostics;
-using System.Globalization;
-using System.Speech.Recognition;
+using System.IO;
+using System.Linq;
 using System.Speech.Synthesis;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using NAudio.Wave;
+using Vosk;
 
 namespace NOVA_AI_Desktop
 {
     public partial class MainWindow : Window
     {
-        private SpeechRecognitionEngine recognizer;
-        private readonly SpeechSynthesizer speaker = new SpeechSynthesizer();
-        private bool active;
+        private Model model;
+        private VoskRecognizer recognizer;
+        private WaveInEvent microphone;
+        private SpeechSynthesizer speaker;
+        private readonly object gate = new object();
+        private volatile bool active, speaking;
         private bool waitingForCommand;
         private DateTime commandDeadline;
-
+        private int generation;
         [DllImport("user32.dll")] private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
-        private const uint KEYUP = 0x0002;
-
+        private const uint KEYUP = 2;
         public MainWindow()
         {
             InitializeComponent();
-            speaker.Rate = 0;
-            speaker.Volume = 90;
-            AddLog("NOVA AI готова. Нажми «Запустить» и скажи: «Привет, Нова».");
-            speaker.SpeakCompleted += (s, e) => { if (active) Dispatcher.BeginInvoke(new Action(StartRecognition)); };
+            try {
+                speaker = new SpeechSynthesizer();
+                var voice = speaker.GetInstalledVoices().FirstOrDefault(v => v.Enabled && v.VoiceInfo.Culture.Name == "ru-RU");
+                if (voice != null) speaker.SelectVoice(voice.VoiceInfo.Name);
+                else { speaker.Dispose(); speaker = null; AddLog("Русский голос TTS недоступен; ответы будут текстовыми."); }
+                if (speaker != null) speaker.SpeakCompleted += (s,e) => { lock(gate) { recognizer?.Reset(); speaking = false; } };
+            } catch { speaker = null; }
+            AddLog("NOVA 2.0: локальное распознавание. Нажми Запустить.");
         }
-
-        private void AddLog(string line)
-        {
-            Dispatcher.Invoke(() => { LogText.Text += line + Environment.NewLine; });
-        }
-
-        private void SetStatus(string value) => Dispatcher.Invoke(() => StatusText.Text = value);
-
+        private void AddLog(string line) { LogText.Text += line + Environment.NewLine; if (LogText.Text.Length > 18000) LogText.Text = LogText.Text.Substring(8000); }
+        private void SetStatus(string value) { StatusText.Text = value; }
         private void StartButton_Click(object sender, RoutedEventArgs e)
         {
-            try
-            {
-                var culture = new CultureInfo("ru-RU");
-                recognizer = new SpeechRecognitionEngine(culture);
-                recognizer.LoadGrammar(new DictationGrammar());
-                recognizer.SetInputToDefaultAudioDevice();
-                recognizer.SpeechRecognized += Recognizer_SpeechRecognized;
-                recognizer.RecognizeCompleted += (s, args) => { if (active && args.Error == null) StartRecognition(); };
-                active = true;
-                StartButton.IsEnabled = false;
-                StopButton.IsEnabled = true;
-                SetStatus("Слушаю: «Привет, Нова»");
-                AddLog("Система: микрофон включён. Скажи «Привет, Нова».");
-                StartRecognition();
-            }
-            catch (Exception ex)
-            {
-                active = false;
-                SetStatus("Не удалось запустить распознавание речи");
-                AddLog("Ошибка: " + ex.Message);
-                MessageBox.Show("Проверь, что в Windows установлен русский пакет распознавания речи и доступен микрофон.\n\n" + ex.Message, "NOVA AI");
-                StartButton.IsEnabled = true;
-                StopButton.IsEnabled = false;
-            }
+            try {
+                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "model");
+                if (!Directory.Exists(path)) throw new DirectoryNotFoundException("Папка model отсутствует. Распакуй весь архив сборки.");
+                model = new Model(path);
+                recognizer = new VoskRecognizer(model, 16000.0f);
+                microphone = new WaveInEvent { WaveFormat = new WaveFormat(16000,16,1), BufferMilliseconds = 100 };
+                int session = ++generation;
+                microphone.DataAvailable += (s,args) => {
+                    try {
+                        string phrase = null;
+                        lock(gate) {
+                            if (!active || speaking || recognizer == null || session != generation) return;
+                            if (recognizer.AcceptWaveform(args.Buffer,args.BytesRecorded)) {
+                                var result = new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(recognizer.Result());
+                                if (result.ContainsKey("text")) phrase = Convert.ToString(result["text"]);
+                            }
+                        }
+                        if (!string.IsNullOrWhiteSpace(phrase)) Dispatcher.BeginInvoke(new Action(() => { if(active && session == generation && !speaking) HandlePhrase(phrase); }));
+                    } catch(Exception ex) { Dispatcher.BeginInvoke(new Action(() => { if(active && session == generation) { StopButton_Click(this,null); AddLog(ex.Message); } })); }
+                };
+                active = true; microphone.StartRecording();
+                StartButton.IsEnabled = false; StopButton.IsEnabled = true;
+                SetStatus("ОФЛАЙН • Слушаю: «Привет, Нова»");
+            } catch(Exception ex) { StopButton_Click(this,null); AddLog("Ошибка: " + ex.Message); }
         }
-
-        private void StartRecognition()
+        private void HandlePhrase(string phrase)
         {
-            if (!active || recognizer == null) return;
-            try { recognizer.RecognizeAsyncCancel(); } catch { }
-            try { recognizer.RecognizeAsync(RecognizeMode.Multiple); } catch { }
-        }
-
-        private void Recognizer_SpeechRecognized(object sender, SpeechRecognizedEventArgs e)
-        {
-            if (e.Result.Confidence < 0.55) return;
-            string phrase = e.Result.Text.ToLowerInvariant().Trim();
+            phrase = Regex.Replace(phrase.ToLowerInvariant().Trim(), @"\s+", " ");
             AddLog("Ты: " + phrase);
-            if (waitingForCommand)
-            {
-                if (DateTime.Now > commandDeadline) waitingForCommand = false;
-                else { waitingForCommand = false; ExecuteCommand(phrase); return; }
+            var match = Regex.Match(phrase, @"^(?:привет )?нова(?: |$)");
+            if (match.Success) {
+                string rest = phrase.Substring(match.Length).Trim();
+                if(rest.Length > 0) { waitingForCommand = false; ExecuteCommand(rest); return; }
+                waitingForCommand = true; commandDeadline = DateTime.Now.AddSeconds(15);
+                SetStatus("Жду команду…"); Speak("Слушаю."); return;
             }
-            if (phrase.Contains("привет нова") || phrase == "нова" || phrase.StartsWith("нова "))
-            {
-                waitingForCommand = true;
-                commandDeadline = DateTime.Now.AddSeconds(8);
-                Speak("Слушаю. Какая команда?");
-                SetStatus("Жду команду…");
-            }
+            if(waitingForCommand && DateTime.Now <= commandDeadline) { waitingForCommand = false; ExecuteCommand(phrase); }
+            else { waitingForCommand = false; SetStatus("ОФЛАЙН • Слушаю: «Привет, Нова»"); }
         }
-
         private void Speak(string text)
         {
             AddLog("NOVA: " + text);
-            try { recognizer?.RecognizeAsyncCancel(); } catch { }
-            try { speaker.SpeakAsyncCancelAll(); speaker.SpeakAsync(text); }
-            catch { if (active) StartRecognition(); }
+            if (!waitingForCommand && active) SetStatus("ОФЛАЙН • Слушаю: «Привет, Нова»");
+            if(speaker == null) return;
+            try { lock(gate) { speaking = true; recognizer?.Reset(); } speaker.SpeakAsync(text); }
+            catch { speaking = false; }
         }
-
         private void ExecuteCommand(string c)
         {
             SetStatus("Выполняю команду…");
@@ -112,7 +103,8 @@ namespace NOVA_AI_Desktop
                 else if (Has(c, "выключи звук", "без звука")) { Key(0xAD); Speak("Переключаю звук."); }
                 else if (Has(c, "время", "который час")) { Speak("Сейчас " + DateTime.Now.ToString("HH:mm")); }
                 else if (Has(c, "помощь", "что ты умеешь")) { Speak("Я умею открывать YouTube, Google, блокнот, калькулятор и проводник, менять громкость и сообщать время."); }
-                else if (Has(c, "стоп", "остановись")) { Speak("Отключаю прослушивание."); StopButton_Click(this, null); }
+                else if (Has(c, "стоп", "остановись")) { StopButton_Click(this, null); Speak("Отключаю прослушивание."); }
+                else if (Has(c, "привет", "как дела")) Speak("Привет! Я готова выполнять команды.");
                 else Speak("Пока я не знаю такую команду. Скажи помощь.");
             }
             catch (Exception ex) { AddLog("Ошибка выполнения: " + ex.Message); Speak("Не получилось выполнить команду."); }
@@ -126,15 +118,12 @@ namespace NOVA_AI_Desktop
 
         private void StopButton_Click(object sender, RoutedEventArgs e)
         {
-            active = false; waitingForCommand = false;
-            try { recognizer?.RecognizeAsyncCancel(); recognizer?.Dispose(); recognizer = null; } catch { }
-            try { speaker.SpeakAsyncCancelAll(); } catch { }
+            active = false; generation++; waitingForCommand = false;
+            if(microphone != null) { try { microphone.StopRecording(); } catch {} microphone.Dispose(); microphone = null; }
+            lock(gate) { recognizer?.Dispose(); recognizer = null; model?.Dispose(); model = null; }
             StartButton.IsEnabled = true; StopButton.IsEnabled = false;
-            SetStatus("Остановлено — микрофон не используется");
-            AddLog("Система: прослушивание остановлено.");
+            SetStatus("Остановлено — микрофон выключен");
         }
-
-        protected override void OnClosed(EventArgs e)
-        { StopButton_Click(this, null); speaker.Dispose(); base.OnClosed(e); }
+        protected override void OnClosed(EventArgs e) { StopButton_Click(this,null); speaker?.Dispose(); base.OnClosed(e); }
     }
 }
