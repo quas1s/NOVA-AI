@@ -1,0 +1,28 @@
+
+name: Build NOVA AI for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download source
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build NOVA AI
+        run: msbuild NOVA_AI_Desktop/NOVA_AI_Desktop.csproj /m /p:Configuration=Release
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA_AI_Windows_EXE
+          path: NOVA_AI_Desktop/bin/Release/
