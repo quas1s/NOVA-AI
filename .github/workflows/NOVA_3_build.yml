@@ -1,0 +1,67 @@
+name: Build NOVA AI for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+      - name: Test command recognition
+        shell: powershell
+        run: '& "NOVA_AI_Desktop/Test-Commands.ps1"'
+      - name: Build WPF
+        run: msbuild NOVA_AI_Desktop/NOVA_AI_Desktop.csproj /restore /m /p:Configuration=Release
+      - name: Bundle offline recognition models
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = (Resolve-Path 'NOVA_AI_Desktop/bin/Release/net48').Path
+          $tmp = Join-Path $env:RUNNER_TEMP 'nova-bundle'
+          New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+          function Download($url, $file) {
+            for ($i=1; $i -le 3; $i++) {
+              try {
+                Invoke-WebRequest -Uri $url -OutFile $file -TimeoutSec 240
+                return
+              } catch {
+                if ($i -eq 3) { throw }
+                Start-Sleep -Seconds (3*$i)
+              }
+            }
+          }
+          Download 'https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip' "$tmp/vosk.zip"
+          Expand-Archive "$tmp/vosk.zip" -DestinationPath "$tmp/vosk" -Force
+          Move-Item "$tmp/vosk/vosk-model-small-ru-0.22" "$out/model"
+          Download 'https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.3/whisper-bin-x64.zip' "$tmp/whisper.zip"
+          Expand-Archive "$tmp/whisper.zip" -DestinationPath "$tmp/whisper" -Force
+          $cli = Get-ChildItem "$tmp/whisper" -Recurse -Filter 'whisper-cli.exe' | Select-Object -First 1
+          if (!$cli) { throw 'whisper-cli.exe not present in release' }
+          $whisper = Join-Path $out 'whisper'
+          New-Item -ItemType Directory -Path $whisper -Force | Out-Null
+          # Keep the binary and every adjacent runtime DLL.
+          Copy-Item (Join-Path $cli.Directory.FullName '*') $whisper -Recurse -Force
+          Download 'https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-base.bin' "$whisper/ggml-base.bin"
+          $expected = '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe'
+          if ((Get-FileHash "$whisper/ggml-base.bin" -Algorithm SHA256).Hash -ne $expected) { throw 'Whisper model checksum mismatch' }
+          Download 'https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.3/LICENSE' "$whisper/LICENSE.txt"
+          if (!(Test-Path "$out/NOVA_AI.exe") -or !(Test-Path "$out/model/am") -or !(Test-Path "$whisper/whisper-cli.exe")) { throw 'Incomplete application bundle' }
+          Copy-Item 'NOVA_AI_Desktop/README_RU.txt' "$out/README_RU.txt" -Force
+          Write-Host 'NOVA bundle is complete'
+      - name: Upload complete NOVA 3 bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA_3_Windows_x64
+          path: NOVA_AI_Desktop/bin/Release/net48/
+          if-no-files-found: error
+          retention-days: 14
