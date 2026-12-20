@@ -19,7 +19,7 @@ jobs:
         uses: microsoft/setup-msbuild@v2
       - name: Test command recognition
         shell: powershell
-        run: '& "NOVA_AI_Desktop/Test-Commands.ps1"'
+        run: '& (Join-Path $env:GITHUB_WORKSPACE "NOVA_AI_Desktop/Test-Commands.ps1")'
       - name: Build WPF
         run: msbuild NOVA_AI_Desktop/NOVA_AI_Desktop.csproj /restore /m /p:Configuration=Release
       - name: Bundle offline recognition models
