@@ -19,7 +19,7 @@ jobs:
         uses: microsoft/setup-msbuild@v2
 
       - name: Build NOVA AI
-        run: msbuild NOVA_AI_Desktop/NOVA_AI_Desktop.csproj /m /p:Configuration=Release
+        run: msbuild NOVA_AI_Desktop/NOVA_AI_Desktop.csproj /restore /m /p:Configuration=Release
 
       - name: Upload EXE
         uses: actions/upload-artifact@v4
