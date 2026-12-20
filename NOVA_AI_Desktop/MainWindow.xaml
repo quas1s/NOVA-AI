@@ -1,28 +1,89 @@
 <Window x:Class="NOVA_AI_Desktop.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="NOVA AI 2.0" Height="650" Width="850" MinHeight="540" MinWidth="680"
- WindowStartupLocation="CenterScreen" Background="#08111F" Foreground="#E5F2FF">
- <Grid Margin="28">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <StackPanel Grid.Row="0">
-   <TextBlock Text="NOVA" FontSize="38" FontWeight="Bold" Foreground="#55D6FF"/>
-   <TextBlock Text="ГОЛОСОВОЙ ПОМОЩНИК ДЛЯ WINDOWS" FontSize="11" Foreground="#8BA8C7" Margin="2,0,0,0"/>
-  </StackPanel>
-  <StackPanel Grid.Row="1" HorizontalAlignment="Center" Margin="0,28,0,24">
-   <TextBlock x:Name="StatusText" Text="Готова к запуску" FontSize="16" Foreground="#8BE9FD" HorizontalAlignment="Center"/>
-   <TextBlock Text="◉" FontSize="76" Foreground="#236B91" HorizontalAlignment="Center" Margin="0,8"/>
-   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-    <Button x:Name="StartButton" Content="▶  Запустить" Click="StartButton_Click" Padding="24,12" Margin="6" Background="#087EAE" Foreground="White" BorderThickness="0" FontSize="14"/>
-    <Button x:Name="StopButton" Content="■  Остановить" Click="StopButton_Click" Padding="24,12" Margin="6" Background="#26384D" Foreground="White" BorderThickness="0" FontSize="14" IsEnabled="False"/>
+ Title="NOVA 3.0" Height="780" Width="1040" MinHeight="660" MinWidth="850"
+ WindowStartupLocation="CenterScreen" Background="#09131F" Foreground="#E8F1F8" FontFamily="Segoe UI">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#233A4E"/><Setter Property="Foreground" Value="#F3F8FC"/>
+   <Setter Property="Padding" Value="15,9"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#D3E4F2"/><Setter Property="Margin" Value="0,8,0,0"/></Style>
+ </Window.Resources>
+ <Grid Margin="24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel LastChildFill="True" Margin="0,0,0,20">
+   <Border DockPanel.Dock="Right" CornerRadius="15" Background="#163341" Padding="12,7" VerticalAlignment="Center">
+    <TextBlock Text="●  ЛОКАЛЬНО · РУССКИЙ" Foreground="#75E0C4" FontSize="11" FontWeight="SemiBold"/>
+   </Border>
+   <StackPanel>
+    <TextBlock Text="NOVA" FontSize="33" FontWeight="Bold" Foreground="#6CDAFF"/>
+    <TextBlock Text="Голосовое управление Windows" Foreground="#A2B8CA" FontSize="13"/>
    </StackPanel>
-  </StackPanel>
-  <Border Grid.Row="2" Background="#101E30" CornerRadius="12" Padding="16">
-   <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Text="ЖУРНАЛ РАБОТЫ" FontSize="11" FontWeight="Bold" Foreground="#8BA8C7" Margin="0,0,0,10"/>
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="LogText" TextWrapping="Wrap" FontSize="13" Foreground="#D7E8F7"/></ScrollViewer>
-   </DockPanel>
-  </Border>
-  <TextBlock Grid.Row="3" Text="Скажи: «Привет, Нова», затем команду. Микрофон активен только после нажатия «Запустить»." FontSize="10" Foreground="#7792AD" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+  </DockPanel>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition Width="15"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border Background="#122333" CornerRadius="14" Padding="20">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <Grid Height="112" Width="112" Margin="0,3,0,13">
+       <Ellipse Stroke="#284C62" StrokeThickness="2" Margin="2"/>
+       <Ellipse Stroke="#2D7894" StrokeThickness="1" Margin="10"/>
+       <Ellipse x:Name="Orb" Fill="#1B4155" Stroke="#65D6F5" StrokeThickness="2" Margin="19"/>
+       <TextBlock Text="N" Foreground="#A8EDFF" FontWeight="Bold" FontSize="42" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Grid>
+      <TextBlock x:Name="StatusText" FontSize="19" FontWeight="SemiBold" Foreground="#80DFFF" Text="Микрофон выключен" TextAlignment="Center" TextWrapping="Wrap"/>
+      <TextBlock x:Name="DetailText" Text="Нажми «Включить» для голосового управления." Foreground="#A2B8CA" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,7,0,15"/>
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Button x:Name="StartButton" Content="Включить" Click="StartButton_Click" Background="#087DA8"/>
+       <Button x:Name="StopButton" Grid.Column="2" Content="Выключить" Click="StopButton_Click" IsEnabled="False"/>
+      </Grid>
+      <Button x:Name="DialogButton" Content="Начать диалог" Click="DialogButton_Click" IsEnabled="False" Margin="0,9,0,15"/>
+      <TextBlock Text="Микрофон" Foreground="#C5D8E6" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,7"/>
+      <ComboBox x:Name="Microphones" Padding="6" Margin="0,0,0,10"/>
+      <ProgressBar x:Name="MicLevel" Height="8" Minimum="0" Maximum="100" Background="#263E4C" Foreground="#6CDAFF"/>
+      <TextBlock Text="Усиление" Foreground="#A2B8CA" FontSize="12" Margin="0,14,0,4"/>
+      <DockPanel><TextBlock DockPanel.Dock="Right" Width="45" Text="{Binding ElementName=Gain,Path=Value,StringFormat={}{0:0}%}" Foreground="#DBF4FF" TextAlignment="Right"/><Slider x:Name="Gain" Minimum="100" Maximum="800" Value="300" TickFrequency="50" IsSnapToTickEnabled="True" ValueChanged="SettingsChanged"/></DockPanel>
+      <TextBlock Text="Чувствительность к тихой речи" Foreground="#A2B8CA" FontSize="12" Margin="0,12,0,4"/>
+      <DockPanel><TextBlock DockPanel.Dock="Right" Width="45" Text="{Binding ElementName=Sensitivity,Path=Value,StringFormat={}{0:0}%}" Foreground="#DBF4FF" TextAlignment="Right"/><Slider x:Name="Sensitivity" Minimum="0" Maximum="100" Value="70" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="SettingsChanged"/></DockPanel>
+      <CheckBox x:Name="Precise" Content="Точный режим Whisper" IsChecked="True" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+      <CheckBox x:Name="Voice" Content="Голосовые ответы" IsChecked="True"/>
+      <TextBlock x:Name="EngineInfo" Foreground="#94AFC2" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0"/>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+   <Grid Grid.Column="2">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border Background="#122333" Padding="16" CornerRadius="12" Margin="0,0,0,12">
+     <StackPanel>
+      <TextBlock Text="Последняя распознанная фраза" Foreground="#A2B8CA" FontSize="12"/>
+      <TextBlock x:Name="HeardText" Text="—" Foreground="#E7F4FD" FontSize="19" Margin="0,8,0,0" TextWrapping="Wrap" MaxHeight="85"/>
+     </StackPanel>
+    </Border>
+    <Border Grid.Row="1" Background="#122333" CornerRadius="12" Padding="16">
+     <DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+       <Button DockPanel.Dock="Right" Content="Очистить" Click="Clear_Click" Padding="9,5"/>
+       <TextBlock Text="Диалог" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
+      </DockPanel>
+      <TextBox x:Name="LogText" TextWrapping="Wrap" IsReadOnly="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="#122333" Foreground="#D3E4F1" FontSize="14" Padding="0,5"/>
+     </DockPanel>
+    </Border>
+    <StackPanel Grid.Row="2" Margin="0,12,0,0">
+     <TextBlock Text="Исправь фразу или введи команду вручную" Foreground="#A2B8CA" FontSize="12" Margin="0,0,0,6"/>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Выполнить" Click="Send_Click" Background="#087DA8" Margin="8,0,0,0"/>
+      <TextBox x:Name="ManualText" Background="#192D3F" Foreground="#F1F7FD" BorderBrush="#345369" Padding="10,9" FontSize="14" KeyDown="Manual_KeyDown"/>
+     </DockPanel>
+     <WrapPanel Margin="0,10,0,0">
+      <Button Content="Список команд" Click="Help_Click" Margin="0,0,8,0" Padding="10,6"/>
+      <Button Content="Копировать заметку" Click="CopyNote_Click" Margin="0,0,8,0" Padding="10,6"/>
+     </WrapPanel>
+    </StackPanel>
+   </Grid>
+  </Grid>
+  <TextBlock Grid.Row="2" Text="Скажи «Привет, Нова» один раз. Чтобы вернуться в ожидание, скажи «Перестань слушать». Звук обрабатывается на компьютере." Foreground="#8DA6B9" TextWrapping="Wrap" FontSize="12" Margin="0,15,0,0"/>
  </Grid>
 </Window>
